@@ -16,6 +16,12 @@ test("validates only known JSON plugin adapters", () => {
     { id: "catalog.tmdb", name: "Catalog", version: "1.0", adapter: "metadata.tmdb" }
   );
   assert.throws(() => validatePluginManifest({ id: "invalid id", name: "Catalog", version: "1", adapter: "metadata.tmdb" }));
+  assert.equal(
+    validatePluginManifest({ id: "community_izlelan:tv", name: "Catalog", version: "1", adapter: "metadata.tmdb" }).id,
+    "community_izlelan:tv"
+  );
+  assert.throws(() => validatePluginManifest({ id: "bad/id", name: "Catalog", version: "1", adapter: "metadata.tmdb" }));
+  assert.throws(() => validatePluginManifest({ id: `a${"b".repeat(128)}`, name: "Catalog", version: "1", adapter: "metadata.tmdb" }));
   assert.throws(() => validatePluginManifest({ id: "catalog", name: "Catalog", version: "1", adapter: "remote.javascript" }));
   assert.throws(() => validatePluginManifest({ id: "catalog", name: "", version: "1", adapter: "metadata.tmdb" }));
 });

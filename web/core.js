@@ -4,7 +4,7 @@ export function validatePluginManifest(manifest) {
   if (!manifest || typeof manifest !== "object" || Array.isArray(manifest)) {
     throw new Error("JSON manifest nesnesi gerekli.");
   }
-  if (typeof manifest.id !== "string" || !/^[a-z0-9][a-z0-9.-]{0,63}$/i.test(manifest.id)) {
+  if (typeof manifest.id !== "string" || !/^[a-z0-9][a-z0-9._:@-]{0,127}$/i.test(manifest.id)) {
     throw new Error("Manifest kimliği geçersiz.");
   }
   if (typeof manifest.name !== "string" || !manifest.name.trim() || manifest.name.length > 80) {
