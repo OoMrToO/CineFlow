@@ -1,6 +1,7 @@
 import {
   nextPlaybackSource,
   orderPlaybackSources,
+  selectTrailer,
   sortMedia,
   supportedPlaybackURL,
   toggleCollection,
@@ -298,7 +299,7 @@ function setTab(tab) {
 async function openDetail(id, kind) {
   modalRoot.innerHTML = `<div class="modal-backdrop" data-action="backdrop-close"><section class="modal" role="dialog" aria-modal="true" aria-label="İçerik detayları"><div class="loading"><span class="spinner"></span> Detaylar yükleniyor…</div></section></div>`;
   try {
-    const detail = await tmdb(`${kind}/${id}`, { append_to_response: "credits,recommendations,similar" });
+    const detail = await tmdb(`${kind}/${id}`, { append_to_response: "credits,recommendations,similar,videos" });
     detail.media_type = kind;
     state.detail = detail;
     renderDetail(detail);
@@ -324,19 +325,28 @@ function renderDetail(item) {
   const duration = kind === "movie" && item.runtime ? `${item.runtime} dk` : "";
   const seasons = kind === "tv" && item.number_of_seasons ? `${item.number_of_seasons} sezon` : "";
   const recommendations = item.recommendations?.results || item.similar?.results || [];
+  const trailer = selectTrailer(item.videos?.results);
   modalRoot.innerHTML = `<div class="modal-backdrop" data-action="backdrop-close"><section class="modal" role="dialog" aria-modal="true" aria-label="${escapeHTML(item.title || item.name)} detayları">
     <button class="modal-close" data-action="close-modal" aria-label="Kapat">×</button>
     ${backdrop ? `<img class="detail-backdrop" src="${escapeHTML(backdrop)}" alt="">` : `<div class="detail-backdrop"></div>`}<div class="detail-shade"></div>
     <div class="detail-content">${poster ? `<img class="detail-poster" src="${escapeHTML(poster)}" alt="${escapeHTML(item.title || item.name)} afişi">` : ""}
       <h2 class="detail-title">${escapeHTML(item.title || item.name)}</h2><div class="detail-meta"><span>${kind === "tv" ? "Dizi" : "Film"}</span>${year ? `<span>${escapeHTML(year)}</span>` : ""}${duration ? `<span>${duration}</span>` : ""}${seasons ? `<span>${seasons}</span>` : ""}${item.vote_average ? `<span class="rating">★ ${Number(item.vote_average).toFixed(1)}</span>` : ""}</div>
       ${genres ? `<p class="detail-genres">${escapeHTML(genres)}</p>` : ""}
-      <div class="detail-actions"><button class="button button-primary" data-action="open-player" data-id="${item.id}" data-kind="${kind}">▶ Oynat</button><button class="button button-secondary" data-action="toggle-library" data-list="favorites" data-id="${item.id}" data-kind="${kind}">${favorite ? "♥ Favori" : "♡ Favori"}</button><button class="button button-secondary" data-action="toggle-library" data-list="watchlist" data-id="${item.id}" data-kind="${kind}">${watchlist ? "✓ Listemde" : "＋ İzleme listesi"}</button></div>
+      <div class="detail-actions"><button class="button button-primary" data-action="open-player" data-id="${item.id}" data-kind="${kind}">▶ Oynat</button>${trailer ? `<button class="button button-secondary" data-action="open-trailer" data-key="${escapeHTML(trailer.key)}">▷ Fragman</button>` : ""}<button class="button button-secondary" data-action="toggle-library" data-list="favorites" data-id="${item.id}" data-kind="${kind}">${favorite ? "♥ Favori" : "♡ Favori"}</button><button class="button button-secondary" data-action="toggle-library" data-list="watchlist" data-id="${item.id}" data-kind="${kind}">${watchlist ? "✓ Listemde" : "＋ İzleme listesi"}</button></div>
       ${director ? `<p class="detail-meta">Yönetmen: ${escapeHTML(director)}</p>` : ""}
       <p class="detail-description">${escapeHTML(item.overview || "Bu içerik için açıklama sağlanmamış.")}</p>
       ${cast.length ? `<section class="detail-section"><h3>Oyuncular</h3><div class="cast-row">${cast.map(person => `<div class="cast-person">${person.profile_path ? `<img src="${escapeHTML(posterURL(person.profile_path, "w185"))}" alt="">` : `<span class="cast-placeholder"></span>`}<strong>${escapeHTML(person.name)}</strong><small>${escapeHTML(person.character || "")}</small></div>`).join("")}</div></section>` : ""}
       ${kind === "tv" ? seasonSummary(item) : ""}
       ${recommendations.length ? `<section class="detail-section"><h3>Benzer içerikler</h3><div class="poster-row">${recommendations.slice(0, 10).map(posterCard).join("")}</div></section>` : ""}
     </div></section></div>`;
+}
+
+function openTrailer(key, title) {
+  if (!/^[\w-]{11}$/.test(key || "")) {
+    showToast("Geçerli YouTube fragmanı bulunamadı.");
+    return;
+  }
+  modalRoot.innerHTML = `<div class="modal-backdrop" data-action="backdrop-close"><section class="modal trailer-modal" role="dialog" aria-modal="true" aria-label="${escapeHTML(title)} fragmanı"><button class="modal-close" data-action="close-modal" aria-label="Kapat">×</button><iframe src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(key)}?autoplay=1&rel=0" title="${escapeHTML(title)} — fragman" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe></section></div>`;
 }
 
 function seasonSummary(item) {
@@ -363,7 +373,7 @@ function openSettings() {
     <div class="modal-form"><p class="eyebrow">CINEFLOW AYARLARI</p><h2>Bağlantılarını yönet</h2>
       <form id="api-key-form"><label class="form-label" for="tmdb-key">TMDB API anahtarı ${keyIsSet ? "· kayıtlı" : ""}</label><input id="tmdb-key" class="text-input" type="password" autocomplete="off" placeholder="TMDB v3 API key" value="${escapeHTML(localStorage.getItem(KEY_API) || "")}"><p>API anahtarı bu cihazın tarayıcı depolamasında tutulur; CineFlow sunucusuna gönderilmez. Herkese açık PWA'larda anahtarlar istemci tarafında tamamen gizli tutulamaz.</p><button class="button button-primary" type="submit">Anahtarı doğrula ve kaydet</button><button class="button button-quiet" type="button" data-action="clear-api-key">Anahtarı kaldır</button></form>
       <section class="detail-section"><h3>Eklentiler</h3><p>Yalnızca JSON manifestleri ve uygulama içindeki izinli adaptörler kabul edilir. Uzak JavaScript veya başka kod çalıştırılmaz.</p>
-        <form id="plugin-form"><label class="form-label" for="plugin-url">Manifest HTTPS URL'si</label><input id="plugin-url" class="text-input" type="url" placeholder="https://ornek.org/cineflow.json" required><button class="button button-secondary" type="submit">Manifesti doğrula ve ekle</button></form>
+        <form id="plugin-form"><label class="form-label" for="plugin-url">Manifest HTTPS URL'si</label><input id="plugin-url" class="text-input" type="url" placeholder="https://ornek.org/cineflow.json" required><button class="button button-secondary" type="submit">Manifesti doğrula ve ekle</button><p id="plugin-error" class="error-text" role="alert" hidden></p></form>
         ${plugins.length ? plugins.map(plugin => `<div class="plugin-card"><strong>${escapeHTML(plugin.name)} · v${escapeHTML(plugin.version)}</strong><small>${escapeHTML(plugin.id)} · ${escapeHTML(plugin.adapter)}</small><div class="plugin-controls"><label><input type="checkbox" data-plugin-toggle="${escapeHTML(plugin.id)}" ${plugin.enabled ? "checked" : ""}> Etkin</label><button data-action="remove-plugin" data-id="${escapeHTML(plugin.id)}">Kaldır</button></div></div>`).join("") : `<p>Henüz eklenti eklenmedi.</p>`}
       </section></div></section></div>`;
 }
@@ -372,7 +382,13 @@ async function installPlugin(address) {
   let url;
   try { url = new URL(address); } catch { throw new Error("Manifest adresi geçersiz."); }
   if (url.protocol !== "https:" || url.username || url.password) throw new Error("Yalnızca kimlik bilgisi içermeyen HTTPS adresleri kabul edilir.");
-  const response = await fetch(url, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(12000) });
+  let response;
+  try {
+    response = await fetch(url, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(12000) });
+  } catch (error) {
+    if (error.name === "AbortError" || error.name === "TimeoutError") throw new Error("Manifest isteği zaman aşımına uğradı.");
+    throw new Error("Manifest sunucusu tarayıcıdan erişime izin vermiyor olabilir (CORS). Sunucu CORS izni vermeden PWA manifesti okuyamaz.");
+  }
   if (!response.ok) throw new Error(`Manifest indirilemedi (HTTP ${response.status}).`);
   const declaredSize = Number(response.headers.get("content-length") || 0);
   if (declaredSize > 65536) throw new Error("Manifest boyutu 64 KB sınırını aşıyor.");
@@ -509,6 +525,7 @@ document.addEventListener("click", event => {
   else if (action === "repeat-search") { state.search.query = control.dataset.query; renderSearch(); runSearch(); }
   else if (action === "clear-history") { writeJSON(KEY_HISTORY, []); renderSearch(); }
   else if (action === "open-player") openPlayer(state.detail);
+  else if (action === "open-trailer") openTrailer(control.dataset.key, state.detail?.title || state.detail?.name || "Film fragmanı");
   else if (action === "remove-plugin") {
     writeJSON(KEY_PLUGINS, readJSON(KEY_PLUGINS, []).filter(plugin => plugin.id !== control.dataset.id));
     openSettings();
@@ -564,12 +581,16 @@ document.addEventListener("submit", async event => {
     event.preventDefault();
     const input = event.target.querySelector("#plugin-url");
     const submit = event.target.querySelector('[type="submit"]');
+    const errorMessage = event.target.querySelector("#plugin-error");
     submit.disabled = true;
+    errorMessage.hidden = true;
     try {
       await installPlugin(input.value.trim());
       openSettings();
       showToast("Manifest doğrulandı ve eklendi.");
     } catch (error) {
+      errorMessage.textContent = error.message || "Eklenti yüklenemedi.";
+      errorMessage.hidden = false;
       showToast(error.message || "Eklenti yüklenemedi.");
     } finally {
       submit.disabled = false;

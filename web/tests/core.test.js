@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   nextPlaybackSource,
   orderPlaybackSources,
+  selectTrailer,
   sortMedia,
   supportedPlaybackURL,
   toggleCollection,
@@ -57,4 +58,18 @@ test("sorts by rating and release date without mutating the results", () => {
   assert.deepEqual(sortMedia(input, "rating").map(item => item.title), ["Newer", "Older"]);
   assert.deepEqual(sortMedia(input, "newest").map(item => item.title), ["Newer", "Older"]);
   assert.equal(input[0].title, "Older");
+});
+
+test("chooses official YouTube trailers and rejects unsupported video entries", () => {
+  const videos = [
+    { site: "Vimeo", key: "abcdefghijk", type: "Trailer", official: true },
+    { site: "YouTube", key: "abcdefghijk", type: "Clip", official: true },
+    { site: "YouTube", key: "bad key", type: "Trailer", official: true },
+    { site: "YouTube", key: "teaser12345", type: "Teaser", official: true },
+    { site: "YouTube", key: "trailer1234", type: "Trailer", official: false },
+    { site: "YouTube", key: "official123", type: "Trailer", official: true }
+  ];
+  assert.equal(selectTrailer(videos)?.key, "official123");
+  assert.equal(selectTrailer([{ site: "Vimeo", key: "abcdefghijk", type: "Trailer" }]), null);
+  assert.equal(selectTrailer(null), null);
 });

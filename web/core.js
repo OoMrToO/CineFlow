@@ -13,7 +13,9 @@ export function validatePluginManifest(manifest) {
   if (typeof manifest.version !== "string" || !manifest.version.trim() || manifest.version.length > 32) {
     throw new Error("Eklenti sürümü geçersiz.");
   }
-  if (!ALLOWED_ADAPTERS.has(manifest.adapter)) throw new Error("Bu adaptör uygulamada izinli değil.");
+  if (!ALLOWED_ADAPTERS.has(manifest.adapter)) {
+    throw new Error("Bu manifest CineFlow'un izinli adaptör biçiminde değil. Üçüncü taraf yayın sağlayıcıları şu an desteklenmiyor.");
+  }
   return {
     id: manifest.id,
     name: manifest.name.trim(),
@@ -64,4 +66,18 @@ export function sortMedia(results, sort) {
   if (sort === "rating") return copied.sort((left, right) => (right.vote_average || 0) - (left.vote_average || 0));
   if (sort === "newest") return copied.sort((left, right) => (right.release_date || "").localeCompare(left.release_date || ""));
   return copied;
+}
+
+export function selectTrailer(videos) {
+  if (!Array.isArray(videos)) return null;
+  const youtubeVideos = videos.filter(video =>
+    video?.site === "YouTube" &&
+    typeof video.key === "string" &&
+    /^[\w-]{11}$/.test(video.key) &&
+    ["Trailer", "Teaser"].includes(video.type)
+  );
+  return youtubeVideos.find(video => video.type === "Trailer" && video.official)
+    || youtubeVideos.find(video => video.type === "Trailer")
+    || youtubeVideos.find(video => video.type === "Teaser")
+    || null;
 }

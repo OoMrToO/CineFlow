@@ -148,6 +148,8 @@ h1, h2, h3, p { margin-top: 0; }
 .plugin-controls label { display: flex; gap: 6px; align-items: center; color: var(--muted); font-size: 10px; }
 .player-modal { width: 100%; max-height: 100dvh; height: 100dvh; background: #000; border: 0; border-radius: 0; display: grid; place-items: center; }
 .player-modal video { width: 100%; max-height: 100%; background: #000; }
+.trailer-modal { width: min(100%, 900px); padding: 48px 14px 14px; background: #09090b; }
+.trailer-modal iframe { display: block; width: 100%; aspect-ratio: 16 / 9; border: 0; border-radius: 10px; background: #000; }
 .player-note { position: absolute; left: 15px; right: 15px; bottom: max(18px, var(--safe-bottom)); text-align: center; color: #aaa; font-size: 10px; pointer-events: none; }
 .toast { position: fixed; z-index: 100; left: 50%; bottom: calc(80px + var(--safe-bottom)); transform: translate(-50%, 12px); opacity: 0; pointer-events: none; padding: 11px 15px; max-width: calc(100% - 32px); border: 1px solid var(--line); border-radius: 9px; background: #242226; box-shadow: 0 8px 30px #0007; font-size: 11px; text-align: center; transition: .2s ease; }
 .toast.is-visible { opacity: 1; transform: translate(-50%, 0); }
