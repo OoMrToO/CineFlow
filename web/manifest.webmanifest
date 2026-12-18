@@ -1,0 +1,27 @@
+{
+  "id": "./",
+  "name": "CineFlow — Sinema seçkin",
+  "short_name": "CineFlow",
+  "description": "Filmlerini ve dizilerini keşfet, kişisel listeni düzenle.",
+  "lang": "tr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#09090b",
+  "theme_color": "#09090b",
+  "icons": [
+    {
+      "src": "./icons/apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
