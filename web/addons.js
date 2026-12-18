@@ -33,6 +33,9 @@ export function validateStremioManifest(raw, manifestAddress) {
   if (!name || name.length > 100) throw new Error("Manifest adı eksik veya çok uzun.");
   if (!version || version.length > 40) throw new Error("Manifest sürümü eksik veya çok uzun.");
   if (!Array.isArray(raw.resources) || raw.resources.length > 30) {
+    if (Array.isArray(raw.scrapers) && raw.scrapers.length > 0) {
+      throw new Error("Bu bir Stremio manifesti değil; indirilebilir scraper JavaScript'i içeren sağlayıcı deposu. CineFlow uzaktan kod çalıştırmaz.");
+    }
     throw new Error("Bu, desteklenen Stremio eklenti manifest biçimi değil; resources listesi bulunamadı.");
   }
 

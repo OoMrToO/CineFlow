@@ -34,6 +34,10 @@ test("validates a Stremio manifest and normalizes its resources and base URL", (
   assert.equal("executable" in manifest, false);
   assert.throws(() => validateStremioManifest({ id: "addon", name: "Bad", version: "1", resources: ["catalog"] }, "https://addon.example/manifest.json"));
   assert.throws(() => validateStremioManifest({ id: "bad/id", name: "Bad", version: "1", resources: ["stream"] }, "https://addon.example/manifest.json"));
+  assert.throws(
+    () => validateStremioManifest({ id: "scrapers", name: "Scrapers", version: "1", scrapers: [{ filename: "provider.js" }] }, "https://addon.example/manifest.json"),
+    /indirilebilir scraper JavaScript'i/
+  );
 });
 
 test("normalizes the manifest path and blocks unsafe plugin URLs", () => {

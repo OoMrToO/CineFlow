@@ -1,4 +1,4 @@
-const CACHE_NAME = "cineflow-shell-v3";
+const CACHE_NAME = "cineflow-shell-v4";
 const SHELL = ["./", "./index.html", "./styles.css", "./app.js", "./addons.js", "./core.js", "./manifest.webmanifest", "./icons/icon.svg", "./icons/apple-touch-icon.png"];
 
 self.addEventListener("install", event => {
