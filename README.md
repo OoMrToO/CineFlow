@@ -17,8 +17,8 @@ Open `http://localhost:8000` on the computer running the server. Use a valid TMD
 
 PWA installation on iPhone requires an HTTPS origin. To publish with GitHub Pages:
 
-1. In the repository, open **Settings → Pages** and set the source to **GitHub Actions**.
-2. Push the `web/` changes to `main` or run **Actions → Deploy CineFlow PWA → Run workflow**.
+1. Push the `web/` changes to `main` or run **Actions → Deploy CineFlow PWA → Run workflow**; the workflow attempts to enable Pages with the GitHub Actions token.
+2. If GitHub blocks automatic Pages enablement, open **Settings → Pages** and set the source to **GitHub Actions**, then rerun the workflow.
 3. After the deployment succeeds, open `https://oomrtoo.github.io/CineFlow/` in iPhone Safari.
 4. Tap **Share → Add to Home Screen**.
 
