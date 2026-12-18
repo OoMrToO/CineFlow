@@ -1,11 +1,11 @@
+import { fetchAddonStreams, loadStremioManifest } from "./addons.js";
 import {
   nextPlaybackSource,
   orderPlaybackSources,
   selectTrailer,
   sortMedia,
   supportedPlaybackURL,
-  toggleCollection,
-  validatePluginManifest
+  toggleCollection
 } from "./core.js";
 
 const TMDB = "https://api.themoviedb.org/3";
@@ -24,6 +24,7 @@ const state = {
   search: { query: "", kind: "all", year: "", sort: "relevance", results: [], loading: false, error: "" },
   home: { trending: [], movies: [], shows: [], loading: false, error: "" },
   detail: null,
+  availableStreams: [],
   requestID: 0,
   searchTimer: null
 };
@@ -299,7 +300,7 @@ function setTab(tab) {
 async function openDetail(id, kind) {
   modalRoot.innerHTML = `<div class="modal-backdrop" data-action="backdrop-close"><section class="modal" role="dialog" aria-modal="true" aria-label="İçerik detayları"><div class="loading"><span class="spinner"></span> Detaylar yükleniyor…</div></section></div>`;
   try {
-    const detail = await tmdb(`${kind}/${id}`, { append_to_response: "credits,recommendations,similar,videos" });
+    const detail = await tmdb(`${kind}/${id}`, { append_to_response: "credits,recommendations,similar,videos,external_ids" });
     detail.media_type = kind;
     state.detail = detail;
     renderDetail(detail);
@@ -372,55 +373,60 @@ function openSettings() {
   modalRoot.innerHTML = `<div class="modal-backdrop" data-action="backdrop-close"><section class="modal" role="dialog" aria-modal="true" aria-label="Ayarlar"><button class="modal-close" data-action="close-modal" aria-label="Kapat">×</button>
     <div class="modal-form"><p class="eyebrow">CINEFLOW AYARLARI</p><h2>Bağlantılarını yönet</h2>
       <form id="api-key-form"><label class="form-label" for="tmdb-key">TMDB API anahtarı ${keyIsSet ? "· kayıtlı" : ""}</label><input id="tmdb-key" class="text-input" type="password" autocomplete="off" placeholder="TMDB v3 API key" value="${escapeHTML(localStorage.getItem(KEY_API) || "")}"><p>API anahtarı bu cihazın tarayıcı depolamasında tutulur; CineFlow sunucusuna gönderilmez. Herkese açık PWA'larda anahtarlar istemci tarafında tamamen gizli tutulamaz.</p><button class="button button-primary" type="submit">Anahtarı doğrula ve kaydet</button><button class="button button-quiet" type="button" data-action="clear-api-key">Anahtarı kaldır</button></form>
-      <section class="detail-section"><h3>Eklentiler</h3><p>Yalnızca JSON manifestleri ve uygulama içindeki izinli adaptörler kabul edilir. Uzak JavaScript veya başka kod çalıştırılmaz.</p>
+      <section class="detail-section"><h3>Stremio uyumlu eklentiler</h3><p>JSON manifestleri ve doğrudan stream kaynakları kullanılır; eklentiden indirilen kod çalıştırılmaz. Eklenti sunucusu tarayıcı erişimi için CORS izni vermelidir. Yalnızca yetkili kaynakları ekleyin.</p>
         <form id="plugin-form"><label class="form-label" for="plugin-url">Manifest HTTPS URL'si</label><input id="plugin-url" class="text-input" type="url" placeholder="https://ornek.org/cineflow.json" required><button class="button button-secondary" type="submit">Manifesti doğrula ve ekle</button><p id="plugin-error" class="error-text" role="alert" hidden></p></form>
-        ${plugins.length ? plugins.map(plugin => `<div class="plugin-card"><strong>${escapeHTML(plugin.name)} · v${escapeHTML(plugin.version)}</strong><small>${escapeHTML(plugin.id)} · ${escapeHTML(plugin.adapter)}</small><div class="plugin-controls"><label><input type="checkbox" data-plugin-toggle="${escapeHTML(plugin.id)}" ${plugin.enabled ? "checked" : ""}> Etkin</label><button data-action="remove-plugin" data-id="${escapeHTML(plugin.id)}">Kaldır</button></div></div>`).join("") : `<p>Henüz eklenti eklenmedi.</p>`}
+        ${plugins.length ? plugins.map(plugin => `<div class="plugin-card"><strong>${escapeHTML(plugin.name)} · v${escapeHTML(plugin.version)}</strong><small>${escapeHTML(plugin.id)} · ${escapeHTML(Array.isArray(plugin.resources) ? plugin.resources.join(", ") : "eski manifest biçimi")}</small><div class="plugin-controls"><label><input type="checkbox" data-plugin-toggle="${escapeHTML(plugin.id)}" ${plugin.enabled ? "checked" : ""}> Etkin</label><button data-action="remove-plugin" data-id="${escapeHTML(plugin.id)}">Kaldır</button></div></div>`).join("") : `<p>Henüz eklenti eklenmedi.</p>`}
       </section></div></section></div>`;
 }
 
 async function installPlugin(address) {
-  let url;
-  try { url = new URL(address); } catch { throw new Error("Manifest adresi geçersiz."); }
-  if (url.protocol !== "https:" || url.username || url.password) throw new Error("Yalnızca kimlik bilgisi içermeyen HTTPS adresleri kabul edilir.");
-  let response;
-  try {
-    response = await fetch(url, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(12000) });
-  } catch (error) {
-    if (error.name === "AbortError" || error.name === "TimeoutError") throw new Error("Manifest isteği zaman aşımına uğradı.");
-    throw new Error("Manifest sunucusu tarayıcıdan erişime izin vermiyor olabilir (CORS). Sunucu CORS izni vermeden PWA manifesti okuyamaz.");
-  }
-  if (!response.ok) throw new Error(`Manifest indirilemedi (HTTP ${response.status}).`);
-  const declaredSize = Number(response.headers.get("content-length") || 0);
-  if (declaredSize > 65536) throw new Error("Manifest boyutu 64 KB sınırını aşıyor.");
-  if (!response.body) throw new Error("Manifest yanıtı okunamadı.");
-  const reader = response.body.getReader();
-  const chunks = [];
-  let totalBytes = 0;
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    totalBytes += value.byteLength;
-    if (totalBytes > 65536) {
-      await reader.cancel();
-      throw new Error("Manifest boyutu 64 KB sınırını aşıyor.");
-    }
-    chunks.push(value);
-  }
-  const bytes = new Uint8Array(totalBytes);
-  let offset = 0;
-  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
-  const text = new TextDecoder().decode(bytes);
-  let raw;
-  try { raw = JSON.parse(text); } catch { throw new Error("Sunucu geçerli JSON döndürmedi."); }
-  const manifest = validatePluginManifest(raw);
+  const manifest = await loadStremioManifest(address);
   const plugins = readJSON(KEY_PLUGINS, []);
-  if (plugins.some(plugin => plugin.id === manifest.id)) throw new Error("Bu eklenti zaten kayıtlı.");
-  plugins.push({ ...manifest, url: url.href, enabled: true });
+  if (plugins.length >= 20) throw new Error("En fazla 20 eklenti yüklenebilir.");
+  if (plugins.some(plugin => plugin.id === manifest.id || plugin.manifestURL === manifest.manifestURL)) {
+    throw new Error("Bu eklenti zaten kayıtlı.");
+  }
+  plugins.push(manifest);
   writeJSON(KEY_PLUGINS, plugins);
+  return manifest;
+}
+
+function openSourcePicker(item) {
+  const isSeries = mediaKind(item) === "tv";
+  const seasons = (item.seasons || []).filter(season => season.season_number > 0);
+  const defaultSeason = seasons[0]?.season_number || 1;
+  modalRoot.innerHTML = `<div class="modal-backdrop" data-action="backdrop-close"><section class="modal modal-form source-picker" role="dialog" aria-modal="true" aria-label="Yayın kaynakları"><button class="modal-close" data-action="close-modal" aria-label="Kapat">×</button>
+    <p class="eyebrow">CINEFLOW KAYNAKLARI</p><h2>${escapeHTML(item.title || item.name || "İçerik")}</h2>
+    ${isSeries ? `<div class="episode-fields"><label class="form-label" for="episode-season">Sezon</label><select class="text-input" id="episode-season">${seasons.length ? seasons.map(season => `<option value="${season.season_number}" ${season.season_number === defaultSeason ? "selected" : ""}>${escapeHTML(season.name || `Sezon ${season.season_number}`)}</option>`).join("") : `<option value="1">Sezon 1</option>`}</select><label class="form-label" for="episode-number">Bölüm numarası</label><input class="text-input" id="episode-number" type="number" min="1" max="500" value="1"></div><button class="button button-primary" data-action="search-addon-sources">Bölüm kaynaklarını ara</button>` : `<div id="source-results" class="source-results"><div class="loading"><span class="spinner"></span> Eklentiler aranıyor…</div></div>`}
+    ${isSeries ? `<div id="source-results" class="source-results"><p class="detail-meta">Bir bölüm seçip kaynakları ara.</p></div>` : ""}
+    <button class="button button-secondary manual-source-button" data-action="manual-stream">Yetkili URL'yi elle gir</button>
+  </section></div>`;
+  if (!isSeries) searchAddonSources(item, null);
+}
+
+async function searchAddonSources(item, episode) {
+  const target = document.querySelector("#source-results");
+  if (!target) return;
+  state.availableStreams = [];
+  target.innerHTML = `<div class="loading"><span class="spinner"></span> Kaynaklar aranıyor…</div>`;
+  try {
+    const result = await fetchAddonStreams(readJSON(KEY_PLUGINS, []), item, episode);
+    state.availableStreams = result.sources;
+    if (result.sources.length) {
+      target.innerHTML = `<h3>${result.sources.length} kaynak bulundu</h3>${result.sources.map((source, index) => `<button class="source-result" data-action="play-addon-source" data-source-index="${index}"><span class="source-result-main"><strong>${escapeHTML(source.title)}</strong><small>${escapeHTML(source.addonName)}${source.description ? ` · ${escapeHTML(source.description)}` : ""}</small></span><span aria-hidden="true">▶</span></button>`).join("")}${result.errors.length ? `<p class="error-text">${escapeHTML(result.errors.join(" · "))}</p>` : ""}`;
+    } else {
+      const emptyMessage = result.asked
+        ? "Etkin eklentiler bu içerik için oynatılabilir HTTPS kaynağı döndürmedi."
+        : "Etkin stream eklentisi yok. Ayarlar'dan Stremio uyumlu bir manifest ekleyin.";
+      target.innerHTML = `${emptyState("Kaynak bulunamadı", emptyMessage, "⌕")}${result.errors.length ? `<p class="error-text">${escapeHTML(result.errors.join(" · "))}</p>` : ""}<button class="button button-secondary" data-action="open-settings">Eklenti ayarları</button>`;
+    }
+  } catch (error) {
+    target.innerHTML = `${emptyState("Kaynak araması başarısız", error.message || "Eklentiler yanıt vermedi.", "!")}`;
+  }
 }
 
 function openPlayer(item) {
-  modalRoot.innerHTML = `<div class="modal-backdrop"><section class="modal modal-form" role="dialog" aria-modal="true"><button class="modal-close" data-action="close-modal" aria-label="Kapat">×</button><h2>Yetkili yayın adresleri</h2><p>CineFlow yayın kaynağı sağlamaz. Yalnızca oynatma hakkına sahip olduğunuz HTTPS HLS veya MP4 adreslerini girin; her satır bir kaynak. Bir kaynak oynatma hatası verirse sıradaki denenir.</p><form id="player-form"><label class="form-label" for="stream-urls">HLS (.m3u8) veya MP4 URL'leri</label><textarea id="stream-urls" name="stream-urls" class="text-input" rows="4" placeholder="https://.../film.m3u8&#10;https://.../film.mp4" required></textarea><button class="button button-primary" type="submit">▶ Oynat</button></form></section></div>`;
+  modalRoot.innerHTML = `<div class="modal-backdrop"><section class="modal modal-form" role="dialog" aria-modal="true"><button class="modal-close" data-action="close-modal" aria-label="Kapat">×</button><h2>Yetkili yayın adresleri</h2><p>Yalnızca oynatma hakkına sahip olduğunuz HTTPS HLS veya MP4 adreslerini girin.</p><form id="player-form"><label class="form-label" for="stream-urls">HLS (.m3u8) veya MP4 URL'leri</label><textarea id="stream-urls" name="stream-urls" class="text-input" rows="4" placeholder="https://.../film.m3u8&#10;https://.../film.mp4" required></textarea><button class="button button-primary" type="submit">▶ Oynat</button></form></section></div>`;
   const form = document.querySelector("#player-form");
   form.addEventListener("submit", event => {
     event.preventDefault();
@@ -432,62 +438,71 @@ function openPlayer(item) {
       showToast("Her satıra geçerli bir HTTPS .m3u8 veya .mp4 adresi girin.");
       return;
     }
-    const sources = orderPlaybackSources(addresses.map((url, index) => ({
-      id: String(index),
+    startPlayer(item, orderPlaybackSources(addresses.map((url, index) => ({
+      id: `manual:${index}`,
       url,
-      priority: addresses.length - index
-    })));
-    const video = document.createElement("video");
-    video.controls = true;
-    video.playsInline = true;
-    video.autoplay = true;
-    video.setAttribute("aria-label", item.title || item.name || "Video oynatıcı");
-    let lastProgressSaved = 0;
-    const persistProgress = () => {
-      lastProgressSaved = Date.now();
-      saveProgress(item, video.currentTime, video.duration);
-    };
-    video.addEventListener("timeupdate", () => {
-      if (Date.now() - lastProgressSaved >= 5000) persistProgress();
-    }, { passive: true });
-    video.addEventListener("pause", persistProgress);
-    video.addEventListener("ended", persistProgress);
-    modalRoot.innerHTML = `<div class="modal-backdrop"><section class="modal player-modal" role="dialog" aria-modal="true" aria-label="Video oynatıcı"><button class="modal-close" data-action="close-player" aria-label="Oynatıcıyı kapat">×</button><div class="player-note">Altyazı ve ses seçenekleri, kaynak destekliyorsa oynatıcı menüsünde görünür.</div></section></div>`;
-    modalRoot.querySelector(".player-modal").prepend(video);
-    const history = localState().history;
-    const saved = history.find(value => mediaKey(value) === mediaKey(item));
-    let activeSource = sources[0];
-    let lastKnownPosition = saved?.position || 0;
-    let failedSources = 0;
-    const startSource = source => {
-      activeSource = source;
-      video.src = source.url;
-      video.load();
-      video.addEventListener("loadedmetadata", () => {
-        if (activeSource?.id !== source.id) return;
-        if (lastKnownPosition > 0 && Number.isFinite(video.duration)) {
-          video.currentTime = Math.min(lastKnownPosition, Math.max(0, video.duration - 5));
-        }
-        video.play().catch(() => showToast("Oynatmayı başlatmak için videoya dokunun."));
-      }, { once: true });
-    };
-    video.addEventListener("error", () => {
-      if (!activeSource || failedSources >= sources.length - 1) {
-        showToast("Tüm eklenen kaynaklar başarısız oldu. URL'leri ve bağlantıyı kontrol edin.");
-        return;
-      }
-      lastKnownPosition = video.currentTime || lastKnownPosition;
-      failedSources++;
-      const next = nextPlaybackSource(sources, activeSource.id);
-      if (next) {
-        showToast("Kaynak açılamadı; sıradaki deneniyor.");
-        startSource(next);
-      } else {
-        showToast("Başka kullanılabilir kaynak bulunamadı.");
-      }
-    });
-    startSource(activeSource);
+      priority: addresses.length - index,
+      title: "Elle eklenen kaynak"
+    }))));
   });
+}
+
+function startPlayer(item, sources, selectedIndex = 0) {
+  const initial = sources[selectedIndex];
+  if (!initial) {
+    showToast("Oynatılabilir kaynak bulunamadı.");
+    return;
+  }
+  const orderedSources = [initial, ...sources.filter((_, index) => index !== selectedIndex)];
+  const video = document.createElement("video");
+  video.controls = true;
+  video.playsInline = true;
+  video.autoplay = true;
+  video.setAttribute("aria-label", item.title || item.name || "Video oynatıcı");
+  let lastProgressSaved = 0;
+  const persistProgress = () => {
+    lastProgressSaved = Date.now();
+    saveProgress(item, video.currentTime, video.duration);
+  };
+  video.addEventListener("timeupdate", () => {
+    if (Date.now() - lastProgressSaved >= 5000) persistProgress();
+  }, { passive: true });
+  video.addEventListener("pause", persistProgress);
+  video.addEventListener("ended", persistProgress);
+  modalRoot.innerHTML = `<div class="modal-backdrop"><section class="modal player-modal" role="dialog" aria-modal="true" aria-label="Video oynatıcı"><button class="modal-close" data-action="close-player" aria-label="Oynatıcıyı kapat">×</button><div class="player-note">Altyazı ve ses seçenekleri, kaynak destekliyorsa oynatıcı menüsünde görünür.</div></section></div>`;
+  modalRoot.querySelector(".player-modal").prepend(video);
+  const saved = localState().history.find(value => mediaKey(value) === mediaKey(item));
+  let activeSource = null;
+  let lastKnownPosition = saved?.position || 0;
+  let failedSources = 0;
+  const startSource = source => {
+    activeSource = source;
+    video.src = source.url;
+    video.load();
+    video.addEventListener("loadedmetadata", () => {
+      if (activeSource?.id !== source.id) return;
+      if (lastKnownPosition > 0 && Number.isFinite(video.duration)) {
+        video.currentTime = Math.min(lastKnownPosition, Math.max(0, video.duration - 5));
+      }
+      video.play().catch(() => showToast("Oynatmayı başlatmak için videoya dokunun."));
+    }, { once: true });
+  };
+  video.addEventListener("error", () => {
+    if (!activeSource || failedSources >= orderedSources.length - 1) {
+      showToast("Tüm eklenen kaynaklar başarısız oldu. URL'leri ve bağlantıyı kontrol edin.");
+      return;
+    }
+    lastKnownPosition = video.currentTime || lastKnownPosition;
+    failedSources++;
+    const next = nextPlaybackSource(orderedSources, activeSource.id);
+    if (next) {
+      showToast("Kaynak açılamadı; sıradaki deneniyor.");
+      startSource(next);
+    } else {
+      showToast("Başka kullanılabilir kaynak bulunamadı.");
+    }
+  });
+  startSource(initial);
 }
 
 function saveProgress(item, position, duration) {
@@ -524,8 +539,20 @@ document.addEventListener("click", event => {
   } else if (action === "library-filter") { state.libraryFilter = control.dataset.filter; renderLibrary(); }
   else if (action === "repeat-search") { state.search.query = control.dataset.query; renderSearch(); runSearch(); }
   else if (action === "clear-history") { writeJSON(KEY_HISTORY, []); renderSearch(); }
-  else if (action === "open-player") openPlayer(state.detail);
+  else if (action === "open-player") openSourcePicker(state.detail);
   else if (action === "open-trailer") openTrailer(control.dataset.key, state.detail?.title || state.detail?.name || "Film fragmanı");
+  else if (action === "manual-stream") openPlayer(state.detail);
+  else if (action === "search-addon-sources") {
+    const season = Number(document.querySelector("#episode-season")?.value);
+    const number = Number(document.querySelector("#episode-number")?.value);
+    if (!Number.isInteger(season) || season < 1 || !Number.isInteger(number) || number < 1 || number > 500) {
+      showToast("Geçerli sezon ve bölüm numarası girin.");
+    } else {
+      searchAddonSources(state.detail, { season, number });
+    }
+  } else if (action === "play-addon-source") {
+    startPlayer(state.detail, state.availableStreams, Number(control.dataset.sourceIndex));
+  }
   else if (action === "remove-plugin") {
     writeJSON(KEY_PLUGINS, readJSON(KEY_PLUGINS, []).filter(plugin => plugin.id !== control.dataset.id));
     openSettings();

@@ -1,5 +1,5 @@
-const CACHE_NAME = "cineflow-shell-v2";
-const SHELL = ["./", "./index.html", "./styles.css", "./app.js", "./core.js", "./manifest.webmanifest", "./icons/icon.svg", "./icons/apple-touch-icon.png"];
+const CACHE_NAME = "cineflow-shell-v3";
+const SHELL = ["./", "./index.html", "./styles.css", "./app.js", "./addons.js", "./core.js", "./manifest.webmanifest", "./icons/icon.svg", "./icons/apple-touch-icon.png"];
 
 self.addEventListener("install", event => {
   event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(SHELL)));

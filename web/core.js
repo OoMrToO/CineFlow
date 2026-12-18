@@ -1,29 +1,3 @@
-export const ALLOWED_ADAPTERS = new Set(["metadata.tmdb", "playback.direct-hls"]);
-
-export function validatePluginManifest(manifest) {
-  if (!manifest || typeof manifest !== "object" || Array.isArray(manifest)) {
-    throw new Error("JSON manifest nesnesi gerekli.");
-  }
-  if (typeof manifest.id !== "string" || !/^[a-z0-9][a-z0-9._:@-]{0,127}$/i.test(manifest.id)) {
-    throw new Error("Manifest kimliği geçersiz.");
-  }
-  if (typeof manifest.name !== "string" || !manifest.name.trim() || manifest.name.length > 80) {
-    throw new Error("Eklenti adı geçersiz.");
-  }
-  if (typeof manifest.version !== "string" || !manifest.version.trim() || manifest.version.length > 32) {
-    throw new Error("Eklenti sürümü geçersiz.");
-  }
-  if (!ALLOWED_ADAPTERS.has(manifest.adapter)) {
-    throw new Error("Bu manifest CineFlow'un izinli adaptör biçiminde değil. Üçüncü taraf yayın sağlayıcıları şu an desteklenmiyor.");
-  }
-  return {
-    id: manifest.id,
-    name: manifest.name.trim(),
-    version: manifest.version.trim(),
-    adapter: manifest.adapter
-  };
-}
-
 export function supportedPlaybackURL(value) {
   let url;
   try {

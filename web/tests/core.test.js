@@ -6,24 +6,54 @@ import {
   selectTrailer,
   sortMedia,
   supportedPlaybackURL,
-  toggleCollection,
-  validatePluginManifest
+  toggleCollection
 } from "../core.js";
+import {
+  addonResourceURL,
+  fetchAddonStreams,
+  isAllowedAddonStream,
+  normalizeManifestAddress,
+  validateStremioManifest
+} from "../addons.js";
 
-test("validates only known JSON plugin adapters", () => {
-  assert.deepEqual(
-    validatePluginManifest({ id: "catalog.tmdb", name: "Catalog", version: "1.0", adapter: "metadata.tmdb", code: "ignored" }),
-    { id: "catalog.tmdb", name: "Catalog", version: "1.0", adapter: "metadata.tmdb" }
-  );
-  assert.throws(() => validatePluginManifest({ id: "invalid id", name: "Catalog", version: "1", adapter: "metadata.tmdb" }));
-  assert.equal(
-    validatePluginManifest({ id: "community_izlelan:tv", name: "Catalog", version: "1", adapter: "metadata.tmdb" }).id,
-    "community_izlelan:tv"
-  );
-  assert.throws(() => validatePluginManifest({ id: "bad/id", name: "Catalog", version: "1", adapter: "metadata.tmdb" }));
-  assert.throws(() => validatePluginManifest({ id: `a${"b".repeat(128)}`, name: "Catalog", version: "1", adapter: "metadata.tmdb" }));
-  assert.throws(() => validatePluginManifest({ id: "catalog", name: "Catalog", version: "1", adapter: "remote.javascript" }));
-  assert.throws(() => validatePluginManifest({ id: "catalog", name: "", version: "1", adapter: "metadata.tmdb" }));
+test("validates a Stremio manifest and normalizes its resources and base URL", () => {
+  const manifest = validateStremioManifest({
+    id: "community_izlelan:tv",
+    name: "Licensed Catalog",
+    version: "1.2.0",
+    types: ["movie", "series", "channel"],
+    resources: ["catalog", { name: "stream", types: ["movie", "series"] }, "meta"],
+    idPrefixes: ["tt", "tmdb:"],
+    executable: "ignored"
+  }, "https://addon.example/path/manifest.json?config=abc");
+  assert.deepEqual(manifest.resources, ["catalog", "stream", "meta"]);
+  assert.deepEqual(manifest.types, ["movie", "series"]);
+  assert.deepEqual(manifest.idPrefixes, ["tt", "tmdb:"]);
+  assert.equal(manifest.baseURL, "https://addon.example/path?config=abc");
+  assert.equal(manifest.manifestURL, "https://addon.example/path/manifest.json?config=abc");
+  assert.equal("executable" in manifest, false);
+  assert.throws(() => validateStremioManifest({ id: "addon", name: "Bad", version: "1", resources: ["catalog"] }, "https://addon.example/manifest.json"));
+  assert.throws(() => validateStremioManifest({ id: "bad/id", name: "Bad", version: "1", resources: ["stream"] }, "https://addon.example/manifest.json"));
+});
+
+test("normalizes the manifest path and blocks unsafe plugin URLs", () => {
+  assert.equal(normalizeManifestAddress("https://addon.example/addons/?token=x").href, "https://addon.example/addons/manifest.json?token=x");
+  assert.throws(() => normalizeManifestAddress("http://addon.example/manifest.json"));
+  assert.throws(() => normalizeManifestAddress("https://user:pass@addon.example/manifest.json"));
+});
+
+test("builds safe Stremio resource URLs with configured query preserved", () => {
+  const addon = validateStremioManifest({
+    id: "addon",
+    name: "Catalog",
+    version: "1",
+    types: ["movie"],
+    resources: ["stream"],
+    idPrefixes: ["tt"]
+  }, "https://addon.example/prefix/manifest.json?token=x");
+  assert.equal(addonResourceURL(addon, "stream", "movie", "tt1234567").href,
+    "https://addon.example/prefix/stream/movie/tt1234567.json?token=x");
+  assert.throws(() => addonResourceURL(addon, "stream", "series", "tt1234567"));
 });
 
 test("accepts only HTTPS direct HLS and MP4 playback URLs", () => {
@@ -78,4 +108,42 @@ test("chooses official YouTube trailers and rejects unsupported video entries", 
   assert.equal(selectTrailer(videos)?.key, "official123");
   assert.equal(selectTrailer([{ site: "Vimeo", key: "abcdefghijk", type: "Trailer" }]), null);
   assert.equal(selectTrailer(null), null);
+});
+
+test("accepts only direct HTTPS add-on streams without custom headers", () => {
+  assert.equal(isAllowedAddonStream({ url: "https://cdn.example/video.m3u8" }), true);
+  assert.equal(isAllowedAddonStream({ url: "http://cdn.example/video.mp4" }), false);
+  assert.equal(isAllowedAddonStream({ url: "https://cdn.example/video.mp4", headers: { Authorization: "token" } }), false);
+  assert.equal(isAllowedAddonStream({ url: "https://cdn.example/watch", externalUrl: "https://other.example" }), false);
+  assert.equal(isAllowedAddonStream({ url: "https://cdn.example/video.mp4", infoHash: "hash" }), false);
+});
+
+test("queries enabled compatible add-ons and filters unsupported source types", async () => {
+  const requests = [];
+  const addon = validateStremioManifest({
+    id: "licensed.addon",
+    name: "Licensed",
+    version: "1",
+    types: ["movie"],
+    resources: ["stream"],
+    idPrefixes: ["tt"]
+  }, "https://addon.example/manifest.json?token=x");
+  const result = await fetchAddonStreams(
+    [addon, { ...addon, id: "disabled", enabled: false }],
+    { id: 8, media_type: "movie", external_ids: { imdb_id: "tt1234567" } },
+    null,
+    async url => {
+      requests.push(url.href);
+      return new Response(JSON.stringify({
+          streams: [
+            { name: "Direct", url: "https://cdn.example/film.m3u8" },
+            { name: "Torrent", url: "https://cdn.example/film.mp4", infoHash: "hash" }
+          ]
+        }), { headers: { "content-type": "application/json" } });
+    }
+  );
+  assert.equal(result.asked, 1);
+  assert.equal(result.sources.length, 1);
+  assert.equal(result.sources[0].addonName, "Licensed");
+  assert.equal(requests[0], "https://addon.example/stream/movie/tt1234567.json?token=x");
 });

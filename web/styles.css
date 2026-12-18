@@ -146,6 +146,20 @@ h1, h2, h3, p { margin-top: 0; }
 .plugin-controls { display: flex; gap: 12px; align-items: center; margin-top: 8px; }
 .plugin-controls button { border: 0; padding: 0; background: transparent; color: var(--accent); cursor: pointer; font-size: 10px; }
 .plugin-controls label { display: flex; gap: 6px; align-items: center; color: var(--muted); font-size: 10px; }
+.source-picker { padding: 26px 22px 30px; }
+.source-picker h2 { font: 700 21px "Avenir Next", -apple-system, sans-serif; margin-bottom: 15px; }
+.source-picker > .button { margin-top: 12px; }
+.episode-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 5px 12px; align-items: center; margin-bottom: 12px; }
+.episode-fields .form-label { margin: 8px 0 3px; }
+.source-results { margin-top: 15px; max-height: 43vh; overflow-y: auto; }
+.source-results h3 { font: 700 13px "Avenir Next", -apple-system, sans-serif; }
+.source-result { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 12px; text-align: left; padding: 12px; margin: 7px 0; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); cursor: pointer; }
+.source-result:hover { border-color: rgba(243,95,79,.45); }
+.source-result-main { min-width: 0; }
+.source-result strong, .source-result small { display: block; overflow-wrap: anywhere; }
+.source-result strong { font-size: 12px; }
+.source-result small { margin-top: 4px; color: var(--muted); font-size: 10px; line-height: 1.4; }
+.manual-source-button { width: 100%; }
 .player-modal { width: 100%; max-height: 100dvh; height: 100dvh; background: #000; border: 0; border-radius: 0; display: grid; place-items: center; }
 .player-modal video { width: 100%; max-height: 100%; background: #000; }
 .trailer-modal { width: min(100%, 900px); padding: 48px 14px 14px; background: #09090b; }
