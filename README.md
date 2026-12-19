@@ -28,6 +28,7 @@ For local development on an iPhone, the phone and computer can use the same Wi-F
 
 - CineFlow requests metadata from TMDB. Add a TMDB API key in Settings; it is stored in this browser's local storage and is sent only to TMDB when making API requests. A key embedded in a client-side app cannot be kept secret from the device user.
 - Content details show the official YouTube trailer when TMDB lists one; trailer playback is embedded from YouTube.
+- Content details also show TMDB's Turkey watch-provider listings, with a link to TMDB's official availability page. This is provider discovery, not in-app streaming.
 - Favorites, watchlist, search history, and playback progress are stored locally in the browser. They do not sync between devices.
 - CineFlow does not provide video sources. The player accepts HTTPS HLS (`.m3u8`) or MP4 URLs supplied by the user and intended for their authorized use; on a media playback error it tries the next entered source once. Short buffering does not trigger a source switch. Playback depends on Safari and the source's CORS/media configuration.
 - Remote add-ons use the Stremio JSON manifest and `/stream/{movie|series}/{id}.json` contract. The client reads stream responses as data only; it never evaluates downloaded JavaScript or other code. TMDB IMDb IDs are used when available, with `tmdb:` IDs as fallback.

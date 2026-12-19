@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   nextPlaybackSource,
   orderPlaybackSources,
+  selectWatchProviders,
   selectTrailer,
   sortMedia,
   supportedPlaybackURL,
@@ -112,6 +113,30 @@ test("chooses official YouTube trailers and rejects unsupported video entries", 
   assert.equal(selectTrailer(videos)?.key, "official123");
   assert.equal(selectTrailer([{ site: "Vimeo", key: "abcdefghijk", type: "Trailer" }]), null);
   assert.equal(selectTrailer(null), null);
+});
+
+test("selects Turkey watch providers and validates TMDB outbound links", () => {
+  const selected = selectWatchProviders({
+    results: {
+      TR: {
+        link: "https://www.themoviedb.org/movie/42/watch?locale=TR",
+        flatrate: [
+          { provider_id: 8, provider_name: "Stream Plus", logo_path: "/provider.png" },
+          { provider_id: 9, provider_name: "Film House", logo_path: null }
+        ],
+        rent: [{ provider_id: 10, provider_name: "Kirala", logo_path: "/rent.png" }]
+      },
+      US: { flatrate: [{ provider_id: 11, provider_name: "US only" }] }
+    }
+  });
+  assert.equal(selected.region, "TR");
+  assert.equal(selected.providers.length, 3);
+  assert.equal(selected.providers[0].typeLabel, "Abonelik");
+  assert.equal(selected.providers[0].logo, "https://image.tmdb.org/t/p/w92/provider.png");
+  assert.equal(selected.providers[2].typeLabel, "Kirala");
+  assert.equal(selected.link, "https://www.themoviedb.org/movie/42/watch?locale=TR");
+  assert.equal(selectWatchProviders({ results: { TR: { link: "https://attacker.example/" } } })?.link, null);
+  assert.equal(selectWatchProviders({ results: {} }), null);
 });
 
 test("accepts only direct HTTPS add-on streams without custom headers", () => {

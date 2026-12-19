@@ -55,3 +55,41 @@ export function selectTrailer(videos) {
     || youtubeVideos.find(video => video.type === "Teaser")
     || null;
 }
+
+const WATCH_PROVIDER_TYPES = [
+  ["flatrate", "Abonelik"],
+  ["free", "Ücretsiz"],
+  ["ads", "Reklamlı"],
+  ["rent", "Kirala"],
+  ["buy", "Satın al"]
+];
+
+export function selectWatchProviders(response, region = "TR") {
+  const country = response?.results?.[region.toUpperCase()];
+  if (!country || typeof country !== "object") return null;
+  const providers = WATCH_PROVIDER_TYPES.flatMap(([type, label]) =>
+    (Array.isArray(country[type]) ? country[type] : [])
+      .filter(provider => Number.isInteger(provider.provider_id) && typeof provider.provider_name === "string")
+      .map(provider => ({
+        id: provider.provider_id,
+        name: provider.provider_name,
+        logo: typeof provider.logo_path === "string" && provider.logo_path.startsWith("/")
+          ? `https://image.tmdb.org/t/p/w92${provider.logo_path}`
+          : null,
+        type,
+        typeLabel: label
+      }))
+  );
+  const link = typeof country.link === "string" ? safeTMDBWatchURL(country.link) : null;
+  return { region: region.toUpperCase(), link, providers };
+}
+
+function safeTMDBWatchURL(value) {
+  try {
+    const url = new URL(value);
+    if (url.protocol !== "https:" || !["www.themoviedb.org", "www.themoviedb.com"].includes(url.hostname)) return null;
+    return url.href;
+  } catch {
+    return null;
+  }
+}

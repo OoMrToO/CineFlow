@@ -2,6 +2,7 @@ import { fetchAddonStreams, loadStremioManifest } from "./addons.js";
 import {
   nextPlaybackSource,
   orderPlaybackSources,
+  selectWatchProviders,
   selectTrailer,
   sortMedia,
   supportedPlaybackURL,
@@ -302,8 +303,18 @@ async function openDetail(id, kind) {
   try {
     const detail = await tmdb(`${kind}/${id}`, { append_to_response: "credits,recommendations,similar,videos,external_ids" });
     detail.media_type = kind;
+    detail.watchProvidersStatus = "loading";
     state.detail = detail;
     renderDetail(detail);
+    try {
+      const providerData = await tmdb(`${kind}/${id}/watch/providers`);
+      detail.watchProviders = selectWatchProviders(providerData, "TR");
+      detail.watchProvidersStatus = "loaded";
+    } catch {
+      detail.watchProviders = null;
+      detail.watchProvidersStatus = "unavailable";
+    }
+    if (state.detail === detail) renderDetail(detail);
   } catch (error) {
     modalRoot.innerHTML = `<div class="modal-backdrop" data-action="backdrop-close"><section class="modal modal-form" role="dialog" aria-modal="true"><button class="modal-close" data-action="close-modal" aria-label="Kapat">×</button><h2>Detaylar alınamadı</h2><p>${escapeHTML(error.message)}</p></section></div>`;
   }
@@ -336,10 +347,29 @@ function renderDetail(item) {
       <div class="detail-actions"><button class="button button-primary" data-action="open-player" data-id="${item.id}" data-kind="${kind}">▶ Oynat</button>${trailer ? `<button class="button button-secondary" data-action="open-trailer" data-key="${escapeHTML(trailer.key)}">▷ Fragman</button>` : ""}<button class="button button-secondary" data-action="toggle-library" data-list="favorites" data-id="${item.id}" data-kind="${kind}">${favorite ? "♥ Favori" : "♡ Favori"}</button><button class="button button-secondary" data-action="toggle-library" data-list="watchlist" data-id="${item.id}" data-kind="${kind}">${watchlist ? "✓ Listemde" : "＋ İzleme listesi"}</button></div>
       ${director ? `<p class="detail-meta">Yönetmen: ${escapeHTML(director)}</p>` : ""}
       <p class="detail-description">${escapeHTML(item.overview || "Bu içerik için açıklama sağlanmamış.")}</p>
+      ${watchProviderSection(item)}
       ${cast.length ? `<section class="detail-section"><h3>Oyuncular</h3><div class="cast-row">${cast.map(person => `<div class="cast-person">${person.profile_path ? `<img src="${escapeHTML(posterURL(person.profile_path, "w185"))}" alt="">` : `<span class="cast-placeholder"></span>`}<strong>${escapeHTML(person.name)}</strong><small>${escapeHTML(person.character || "")}</small></div>`).join("")}</div></section>` : ""}
       ${kind === "tv" ? seasonSummary(item) : ""}
       ${recommendations.length ? `<section class="detail-section"><h3>Benzer içerikler</h3><div class="poster-row">${recommendations.slice(0, 10).map(posterCard).join("")}</div></section>` : ""}
     </div></section></div>`;
+}
+
+function watchProviderSection(item) {
+  if (item.watchProvidersStatus === "loading") {
+    return `<section class="detail-section"><h3>Nerede izlenir? · Türkiye</h3><p class="detail-meta">Sağlayıcılar yükleniyor…</p></section>`;
+  }
+  if (item.watchProvidersStatus !== "loaded") return "";
+  const providers = item.watchProviders?.providers || [];
+  if (!providers.length) {
+    return `<section class="detail-section"><h3>Nerede izlenir? · Türkiye</h3><p class="detail-meta">Türkiye için izleme sağlayıcısı bilgisi bulunamadı.</p></section>`;
+  }
+  const groups = [...new Set(providers.map(provider => provider.type))].map(type => {
+    const entries = providers.filter(provider => provider.type === type);
+    const label = entries[0]?.typeLabel || "İzle";
+    return `<div class="provider-group"><h4>${escapeHTML(label)}</h4><div class="provider-row">${entries.map(provider => `<span class="provider-card">${provider.logo ? `<img src="${escapeHTML(provider.logo)}" alt="">` : ""}<span>${escapeHTML(provider.name)}</span></span>`).join("")}</div></div>`;
+  }).join("");
+  const link = item.watchProviders.link;
+  return `<section class="detail-section"><h3>Nerede izlenir? · Türkiye</h3>${groups}${link ? `<a class="button button-secondary provider-link" href="${escapeHTML(link)}" target="_blank" rel="noopener noreferrer">TMDB’de izleme seçenekleri <span aria-hidden="true">↗</span></a>` : ""}<p class="detail-meta">Sağlayıcı uygunluğu bölgeye ve aboneliğe göre değişebilir.</p></section>`;
 }
 
 function openTrailer(key, title) {

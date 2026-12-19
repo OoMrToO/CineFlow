@@ -133,6 +133,12 @@ h1, h2, h3, p { margin-top: 0; }
 .cast-person small { font-size: 9px; color: var(--muted); margin-top: 2px; }
 .detail-section { padding-top: 14px; }
 .detail-section h3 { font: 700 14px "Avenir Next", -apple-system, sans-serif; margin: 0 0 11px; }
+.provider-group { margin: 11px 0; }
+.provider-group h4 { color: var(--muted); font-size: 10px; font-weight: 600; margin: 0 0 7px; }
+.provider-row { display: flex; flex-wrap: wrap; gap: 7px; }
+.provider-card { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); font-size: 10px; }
+.provider-card img { width: 22px; height: 22px; border-radius: 5px; object-fit: cover; }
+.provider-link { display: inline-flex; gap: 8px; align-items: center; margin: 2px 0 8px; font-size: 11px; }
 .modal-form { padding: 25px 22px 30px; }
 .modal-form h2 { font: 700 20px "Avenir Next", -apple-system, sans-serif; margin-bottom: 7px; }
 .modal-form p { color: var(--muted); font-size: 12px; line-height: 1.6; }
