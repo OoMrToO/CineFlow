@@ -105,5 +105,8 @@ A, sohbette önerilen ve üzerinde "tamam" denen yol. TV'deki LeXia Android içi
 ## Yayın
 Çalışma geliştirme dalında kalır. `main` dalına geçince site kendiliğinden yayınlandığı için, `main`'e yalnızca kullanıcı onayıyla geçilir.
 
-## Açık nokta
-Internet Archive bu çalışma ortamından açılamadı (ağ izni yok), henüz denenmedi. Denenemezse raf YouTube, Tabii ve puhutv ile başlar.
+## Internet Archive denemesi
+Kamu malı olarak işaretlenmiş üç filmin (ör. "His Girl Friday", 1940) H.264 MP4 dosyası var ve `https` ile veriliyor. iPhone bu biçimi destekler, ama gerçek cihazda henüz denenmedi.
+
+- Bakılan dosyalar 480p ve İngilizce. Türkçe altyazı görülmedi, kartta "İngilizce" yazar.
+- Lisans etiketini yükleyen kişi girdiği için, rafa konacak her filmin serbest olduğu ayrıca doğrulanır.
